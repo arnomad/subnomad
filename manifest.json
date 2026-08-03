@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "SubNomad - Subtitles for Prime Video",
+  "version": "1.0.0",
+  "description": "Add custom subtitles to Amazon Prime Video when they're missing.",
+  "permissions": [],
+  "host_permissions": ["https://*.primevideo.com/*", "https://*.amazon.com/*", "https://*.amazonvideo.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["*://*.primevideo.com/*", "*://*.amazon.com/*", "*://*.amazonvideo.com/*"],
+      "js": ["content.js"],
+      "css": ["overlay.css"]
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
