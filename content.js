@@ -153,6 +153,9 @@
     /* Sync offset */
     var syncRange = panel.querySelector("#subnomad-sync-range");
     var syncVal = panel.querySelector("#subnomad-sync-val");
+    timeOffset = settings.syncOffset || 0;
+    syncRange.value = timeOffset;
+    syncVal.textContent = (timeOffset >= 0 ? "+" : "") + timeOffset + "s";
     syncRange.addEventListener("input", function () {
       timeOffset = parseFloat(syncRange.value);
       syncVal.textContent = (timeOffset >= 0 ? "+" : "") + timeOffset + "s";
@@ -213,7 +216,7 @@
       max-width: 70%;
     `;
     injectOverlayCSS();
-    document.body.appendChild(overlayEl);
+    mountOverlay();
   }
 
   function updateOverlayFont() {
@@ -235,6 +238,58 @@
 
   function hideSubtitles() {
     if (overlayEl) overlayEl.innerHTML = "";
+  }
+
+  /* ---- Fullscreen handling ---- */
+  /* In fullscreen, the browser only renders the fullscreen element's subtree.
+     Our overlay sits on <body>, so we must move it inside the fullscreen
+     element to keep subtitles visible. The button/panel are hidden instead. */
+  function isFullscreen() {
+    return !!(document.fullscreenElement ||
+              document.webkitFullscreenElement ||
+              document.mozFullScreenElement);
+  }
+
+  function getFullscreenContainer() {
+    var fsEl = document.fullscreenElement ||
+               document.webkitFullscreenElement ||
+               document.mozFullScreenElement;
+    if (!fsEl) return document.body;
+    /* A <video> can't host child elements visually, mount next to it */
+    if (fsEl.tagName === "VIDEO") {
+      return fsEl.parentElement || document.body;
+    }
+    return fsEl;
+  }
+
+  function mountOverlay() {
+    if (!overlayEl) return;
+    var target = getFullscreenContainer();
+    if (overlayEl.parentElement !== target) {
+      target.appendChild(overlayEl);
+    }
+  }
+
+  var panelWasOpen = false;
+  function handleFullscreenChange() {
+    if (overlayEl) mountOverlay();
+
+    var btn = q("#subnomad-btn");
+    var panel = q("#subnomad-panel");
+
+    if (isFullscreen()) {
+      if (panel && panel.style.display === "block") {
+        panelWasOpen = true;
+        panel.style.display = "none";
+      }
+      if (btn) btn.style.display = "none";
+    } else {
+      if (panel && panelWasOpen) {
+        panel.style.display = "block";
+        panelWasOpen = false;
+      }
+      if (btn) btn.style.display = "flex";
+    }
   }
 
   /* ---- SRT Parser ---- */
@@ -270,15 +325,10 @@
   }
 
   function parseVTT(text) {
-    text = text.replace(/^\uFEFF/, "");
-    var vlines = text.split("\n");
-    var firstBody = vlines.findIndex(function (l) {
-      return !/^WEBVTT$/i.test(l.trim()) && l.trim() !== "";
-    });
-    if (firstBody < 0) firstBody = 0;
-    var body = vlines.slice(firstBody + 1).join("\n");
+    text = text.replace(/^\uFEFF/, "").trim();
+    text = text.replace(/^WEBVTT[^\n]*\n/, "");
 
-    var blocks = body.trim().split(/\n\n+/);
+    var blocks = text.split(/\n\n+/);
     var cues = [];
     for (var b = 0; b < blocks.length; b++) {
       var blines = blocks[b].trim().split("\n");
@@ -388,7 +438,7 @@
     var track = subtitleTracks[activeTrackIndex];
     if (!track) return;
 
-    var time = video.currentTime + timeOffset + (settings.syncOffset || 0);
+    var time = video.currentTime + timeOffset;
 
     var found = -1;
     for (var i = 0; i < track.cues.length; i++) {
@@ -483,6 +533,9 @@
     createButton();
     createPanel();
     startChecking();
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+    document.addEventListener("mozfullscreenchange", handleFullscreenChange);
   }
 
   if (document.readyState === "loading") {
