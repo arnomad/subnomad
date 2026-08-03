@@ -88,8 +88,9 @@
         <label><input type="checkbox" id="subnomad-toggle" /> Show subtitles</label>
         <div id="subnomad-offset-row">
           <span>Sync offset:</span>
-          <input type="range" id="subnomad-sync-range" min="-10" max="10" step="0.5" value="0" />
-          <span id="subnomad-sync-val">0s</span>
+          <input type="range" id="subnomad-sync-range" min="-30" max="30" step="0.5" value="0" style="flex:1;min-width:0" />
+          <input type="number" id="subnomad-sync-input" step="0.5" value="0" style="width:64px" />
+          <span>s</span>
         </div>
         <select id="subnomad-font-size">
           <option value="font-small">Small</option>
@@ -152,15 +153,26 @@
 
     /* Sync offset */
     var syncRange = panel.querySelector("#subnomad-sync-range");
-    var syncVal = panel.querySelector("#subnomad-sync-val");
+    var syncInput = panel.querySelector("#subnomad-sync-input");
     timeOffset = settings.syncOffset || 0;
     syncRange.value = timeOffset;
-    syncVal.textContent = (timeOffset >= 0 ? "+" : "") + timeOffset + "s";
-    syncRange.addEventListener("input", function () {
-      timeOffset = parseFloat(syncRange.value);
-      syncVal.textContent = (timeOffset >= 0 ? "+" : "") + timeOffset + "s";
-      settings.syncOffset = timeOffset;
+    syncInput.value = timeOffset;
+
+    function applyOffset(value) {
+      var parsed = parseFloat(value);
+      if (isNaN(parsed)) return;
+      timeOffset = parsed;
+      syncRange.value = parsed;
+      syncInput.value = parsed;
+      settings.syncOffset = parsed;
       saveSettings();
+    }
+
+    syncRange.addEventListener("input", function () {
+      applyOffset(syncRange.value);
+    });
+    syncInput.addEventListener("change", function () {
+      applyOffset(syncInput.value);
     });
 
     /* Font size */
@@ -201,7 +213,7 @@
 
   /* ---- Overlay ---- */
   function createOverlay() {
-    if (overlayEl) return;
+    if (overlayEl && overlayEl.isConnected) return;
     overlayEl = document.createElement("div");
     overlayEl.id = "subnomad-overlay-container";
     updateOverlayFont();
@@ -216,7 +228,6 @@
       max-width: 70%;
     `;
     injectOverlayCSS();
-    mountOverlay();
   }
 
   function updateOverlayFont() {
@@ -225,7 +236,10 @@
   }
 
   function showSubtitles(texts) {
-    if (!overlayEl) createOverlay();
+    if (!overlayEl || !overlayEl.isConnected) {
+      createOverlay();
+      mountOverlay();
+    }
     overlayEl.innerHTML = "";
     if (!texts || texts.length === 0) return;
     for (var i = 0; i < texts.length; i++) {
@@ -259,13 +273,20 @@
     if (fsEl.tagName === "VIDEO") {
       return fsEl.parentElement || document.body;
     }
+    /* Player may live inside a shadow root */
+    if (fsEl.shadowRoot) return fsEl.shadowRoot;
     return fsEl;
   }
 
+  /* Prime Video re-renders its player when entering fullscreen, which
+     detaches our overlay. mountOverlay() is called on every sync tick to
+     re-attach (or recreate) the overlay into the current fullscreen element. */
   function mountOverlay() {
-    if (!overlayEl) return;
+    if (!overlayEl || !overlayEl.isConnected) {
+      createOverlay();
+    }
     var target = getFullscreenContainer();
-    if (overlayEl.parentElement !== target) {
+    if (overlayEl.parentNode !== target) {
       target.appendChild(overlayEl);
     }
   }
@@ -431,6 +452,8 @@
       currentSubIndex = -1;
       return;
     }
+
+    mountOverlay();
 
     var video = findVideoElement();
     if (!video) return;
